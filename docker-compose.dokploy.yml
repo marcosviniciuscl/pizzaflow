@@ -1,0 +1,71 @@
+# =============================================================================
+# PizzaFlow — Docker Compose para deploy no Dokploy
+#
+# Uso: crie um projeto do tipo "Docker Compose" no Dokploy e cole o conteúdo
+# DESTE arquivo como o docker-compose.yml do projeto (ou suba os dois arquivos
+# e use este como override). Defina no Dokploy as variáveis de ambiente
+# (DOMAIN é a única obrigatória) — ver README, seção "Deploy no Dokploy".
+#
+# Diferenças para o compose local:
+#   - Nenhuma porta publicada no host: o Traefik do Dokploy roteia DOMAIN para
+#     o serviço frontend (porta 80) via labels.
+#   - Backend permanece apenas na rede interna (http://backend:3000).
+# =============================================================================
+
+name: pizzaflow
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-3000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://${DOMAIN}}
+      JWT_SECRET: ${JWT_SECRET:-troque-este-segredo}
+      DATABASE_PATH: ${DATABASE_PATH:-/app/data/pizzaflow.sqlite}
+      SEED_ON_START: ${SEED_ON_START:-true}
+    volumes:
+      - backend-data:/app/data
+    networks:
+      - pizzaflow
+    healthcheck:
+      test: ['CMD-SHELL', 'node -e "fetch(''http://127.0.0.1:3000/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - pizzaflow
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.http.routers.pizzaflow.rule=Host(`${DOMAIN:-pizzaflow.example.com}`)'
+      - 'traefik.http.routers.pizzaflow.entrypoints=websecure'
+      - 'traefik.http.routers.pizzaflow.tls.certresolver=letsencrypt'
+      - 'traefik.http.services.pizzaflow.loadbalancer.server.port=80'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1/ || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  backend-data:
+
+networks:
+  pizzaflow:
+    driver: bridge

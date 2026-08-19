@@ -1,0 +1,24 @@
+{
+  "name": "pizzaflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PizzaFlow — plataforma multi-pizzaria: cardápio online, pedidos com kanban em tempo real e painéis administrativos (root/admin/staff)",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "seed": "npm run seed -w backend",
+    "start": "npm run start -w backend"
+  }
+}

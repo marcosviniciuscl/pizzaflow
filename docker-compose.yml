@@ -1,0 +1,65 @@
+# =============================================================================
+# PizzaFlow — Docker Compose (execução local)
+#
+#   docker compose up --build
+#
+# O frontend (Nginx) publica a porta 80 do host (FRONTEND_PORT); o backend fica
+# apenas na rede interna, acessível pelo frontend como http://backend:3000.
+# O SQLite do backend fica num volume (backend-data) para não ser perdido.
+#
+# Para deploy no Dokploy, use o docker-compose.dokploy.yml (labels do Traefik).
+# =============================================================================
+
+name: pizzaflow
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-3000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      JWT_SECRET: ${JWT_SECRET:-troque-este-segredo}
+      DATABASE_PATH: ${DATABASE_PATH:-/app/data/pizzaflow.sqlite}
+      SEED_ON_START: ${SEED_ON_START:-true}
+    volumes:
+      - backend-data:/app/data
+    networks:
+      - pizzaflow
+    healthcheck:
+      test: ['CMD-SHELL', 'node -e "fetch(''http://127.0.0.1:3000/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '${FRONTEND_PORT:-80}:80'
+    networks:
+      - pizzaflow
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1/ || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  backend-data:
+
+networks:
+  pizzaflow:
+    driver: bridge
